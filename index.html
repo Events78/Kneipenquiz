@@ -184,6 +184,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
     <h2>Wer moderiert?</h2>
     <div class="chips" id="modChips"></div>
     <p class="hint" id="modDesc"></p>
+    <div class="row" id="voiceRow"><label for="inVoice" class="lbl">Stimme</label><select id="inVoice" style="min-height:44px;border-radius:10px;background:#0c1f17;color:var(--ink);border:1px solid var(--line);padding:6px 10px;font:inherit;max-width:100%"></select><button data-act="voiceTest">Probe hören</button></div>
     <p class="hint" id="voiceHint"></p>
   </div>
 
@@ -475,7 +476,7 @@ const PRESETS=[
  ['Spaß und Rätsel',['emoji','wf','kritzel','odd','anagramm','stumm']],
  ['Bunt gemischt',null]];
 const TOPICS=['Osnabrück','Unsere Region','80er-Jahre','Weihnachten weltweit','Bier und Brauereien','Fußball-Legenden'];
-const fresh=()=>({screen:'start',cfg:{teams:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6','Team 7','Team 8'],rounds:[],per:8,time:30,mode:'bogen',auto:true,joker:true,pj:true,final:true,sound:true,google:false,mod:false,modMode:'mensch',modPause:false,glass:'leer',live:false,ai:[]},game:null,live:null,timer:{end:0,left:30,dur:30,paused:true,done:false,started:false}});
+const fresh=()=>({screen:'start',cfg:{teams:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6','Team 7','Team 8'],rounds:[],per:8,time:30,mode:'bogen',auto:true,joker:true,pj:true,final:true,sound:true,google:false,mod:false,modMode:'mensch',voice:'',modPause:false,glass:'leer',live:false,ai:[]},game:null,live:null,timer:{end:0,left:30,dur:30,paused:true,done:false,started:false}});
 let S=fresh();
 let isMod=false;
 function load(d){try{if(!d||!d.cfg){const raw=localStorage.getItem(KEY);d=raw?JSON.parse(raw):null}}catch(e){d=null}if(d&&d.cfg){S=Object.assign(fresh(),d);S.cfg=Object.assign(fresh().cfg,d.cfg);S.timer=Object.assign(fresh().timer,d.timer||{})}}
@@ -532,11 +533,24 @@ function tone(f,d,v,force){if(!S.cfg.sound&&!force)return;try{ac=ac||new (window
 const gong=force=>{tone(330,2,.5,force);setTimeout(()=>tone(440,1.8,.4,force),160)};
 let tts=null;
 (async()=>{try{tts=await window.claude?.use?.('tts')}catch(e){tts=null}if(S.screen==='setup')renderSetup()})();
-function say(text){$('kalleLine').textContent=text;if(S.cfg.modMode==='mensch'||S.cfg.modPause)return Promise.resolve();
- return new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};setTimeout(fin,Math.max(4000,text.length*110));
-  if(tts){tts.speak(text,{language:'de'}).then(fin,fin)}
-  else if('speechSynthesis' in window){try{const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=1.02;u.onend=fin;u.onerror=fin;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){fin()}}
-  else setTimeout(fin,Math.min(6000,text.length*60))})}
+const MALE=/conrad|killian|florian|stefan|markus|yannick|jonas|viktor|hans|bernd|ralf|daniel|klaus|thomas|male|männlich|mann/i;
+const GOOD=/natural|online|neural|premium|enhanced|wavenet|studio/i;
+let webVoices=[];
+function loadVoices(){try{webVoices=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(v=>/^de/i.test(v.lang))}catch(e){webVoices=[]}if(S.screen==='setup')renderSetup()}
+try{if(window.speechSynthesis){loadVoices();speechSynthesis.onvoiceschanged=loadVoices}}catch(e){}
+const CLAUDE_VOICES=[['rounded','Claude-Stimme „Rounded“'],['buttery','Claude-Stimme „Buttery“'],['glassy','Claude-Stimme „Glassy“'],['airy','Claude-Stimme „Airy“']];
+function bestWebVoice(){const sc=v=>(MALE.test(v.name)?4:0)+(GOOD.test(v.name)?2:0)+(/de-DE/i.test(v.lang)?1:0);return webVoices.slice().sort((a,b)=>sc(b)-sc(a))[0]||null}
+function voicePick(){const v=S.cfg.voice||'';if(tts){if(v.startsWith('claude:'))return{kind:'claude',name:v.slice(7)};if(!v||!webVoices.length)return{kind:'claude',name:'rounded'}}
+ if(v.startsWith('web:')){const w=webVoices.find(x=>x.name===v.slice(4));if(w)return{kind:'web',voice:w}}
+ if(window.speechSynthesis)return{kind:'web',voice:bestWebVoice()};return{kind:'none'}}
+function chunks(text){return String(text).replace(/\s+/g,' ').trim().split(/(?<=[.!?…])\s+(?=[A-ZÄÖÜ0-9„"])/).filter(Boolean)}
+function speakNow(text){const lines=chunks(text),vp=voicePick();
+ return new Promise(res=>{let done=false;const fin=()=>{if(!done){done=true;res()}};setTimeout(fin,Math.max(5000,text.length*120));
+  if(vp.kind==='claude'&&tts){tts.speak(lines.map(t=>({text:t,voice:vp.name,language:'de'})),{rate:.95}).then(fin,fin);return}
+  if(vp.kind==='web'){try{speechSynthesis.cancel();lines.forEach((t,i)=>{const u=new SpeechSynthesisUtterance(t);u.lang='de-DE';if(vp.voice)u.voice=vp.voice;u.rate=.94;u.pitch=vp.voice&&MALE.test(vp.voice.name)?1:.82;
+     if(i===lines.length-1){u.onend=fin;u.onerror=fin}speechSynthesis.speak(u)})}catch(e){fin()}return}
+  setTimeout(fin,Math.min(6000,text.length*60))})}
+function say(text){$('kalleLine').textContent=text;if(S.cfg.modMode==='mensch'||S.cfg.modPause)return Promise.resolve();return speakNow(text)}
 function hush(){try{tts&&tts.stop&&tts.stop()}catch(e){}try{window.speechSynthesis&&speechSynthesis.cancel()}catch(e){}}
 const LINES={
  hallo:['Herzlich willkommen zum Kneipenquiz! {t} Teams, {r} und hoffentlich genug Getränke. Handys bitte mit dem Display nach unten. Los geht’s!','Guten Abend und willkommen! Ich bin Kalle und führe euch heute durch {r}. Viel Glück an allen {t} Tischen!'],
@@ -584,7 +598,9 @@ function renderSetup(){const c=S.cfg;const it=$('inTeams');if(document.activeEle
  chips($('modChips'),['mensch','vorleser','kalle'],c.modMode,'modm',v=>({mensch:'Ich moderiere selbst',vorleser:'Kalle liest vor, ich steuere',kalle:'Kalle führt durch den Abend'}[v]));
  $('modDesc').textContent={mensch:'Du liest vor und steuerst alles selbst. Kalle bleibt stumm.',vorleser:'Kalle liest Fragen, Antworten, Lösungen und Plätze vor. Wann es weitergeht, bestimmst du.',kalle:'Kalle begrüßt, liest vor, startet die Uhr, ruft „Stifte weg“, löst auf und verkündet die Rangliste. Du trägst nur die Punkte ein und kannst ihn jederzeit pausieren.'}[c.modMode];
  $('tLive').setAttribute('aria-pressed',!!c.live);$('liveHint').textContent=window.FIREBASE_CONFIG?'Die Teams scannen einen QR-Code und antworten auf ihren Handys. Du siehst, wer geantwortet hat, und bekommst Punktvorschläge. Läuft über deine Firebase-Datenbank.':'Für den Live-Modus fehlt noch die Firebase-Konfiguration in der Datei firebase-config.js.';$('liveBox').classList.toggle('hide',!window.FIREBASE_CONFIG&&!location.hostname.endsWith('github.io'));
- $('voiceHint').textContent=c.modMode==='mensch'?'':tts?'Kalle spricht mit einer Claude-Stimme.':('speechSynthesis' in window)?'Kalle spricht mit der Stimme deines Browsers.':'Dieses Gerät kann nicht sprechen. Kalle zeigt seine Sätze dann nur an.';
+ $('voiceRow').classList.toggle('hide',c.modMode==='mensch');
+ {const sel=$('inVoice');if(document.activeElement!==sel){const opts=[['','Automatisch: beste männliche Stimme']].concat(tts?CLAUDE_VOICES.map(([k,n])=>['claude:'+k,n]):[],webVoices.map(v=>['web:'+v.name,v.name+(MALE.test(v.name)?' (männlich)':'')]));sel.innerHTML=opts.map(([k,n])=>`<option value="${esc(k)}"${k===(c.voice||'')?' selected':''}>${esc(n)}</option>`).join('')}}
+ {const vp=voicePick();$('voiceHint').textContent=c.modMode==='mensch'?'':vp.kind==='claude'?'Kalle spricht mit einer Claude-Stimme. Hör dir die vier Stimmen mit „Probe hören“ an und nimm die, die dir am besten gefällt.':vp.kind==='web'&&vp.voice?(MALE.test(vp.voice.name)?`Kalle spricht mit „${vp.voice.name}“.`:`Dieser Browser hat keine männliche deutsche Stimme, Kalle spricht deshalb mit tieferer Tonlage. Am natürlichsten klingt er in Microsoft Edge mit der Stimme „Conrad“ oder „Killian“.`):'Dieses Gerät kann nicht sprechen. Kalle zeigt seine Sätze dann nur an.'}
  const mins=Math.round(c.rounds.length*c.per*(effTime()+(c.mod?20:25))/60+c.rounds.length*8);$('buildHint').textContent=c.rounds.length?`${c.rounds.length} Runden mit je ${c.per} Fragen${c.final?' plus Finale':''}, etwa ${mins} Minuten mit Auflösung.`:'Wähle mindestens eine Runde.';
  $('aiBox').classList.toggle('hide',!sampleOK)}
 function renderReady(){const g=S.game;$('lobby').classList.toggle('hide',!LV.code);$('offlinePhone').classList.toggle('hide',!!LV.code);$('liveOffer').classList.toggle('hide',!!LV.code||!window.FIREBASE_CONFIG);$('liveErr').textContent=LV.err||'';if(LV.code)renderLobby();$('readyRounds').innerHTML=g.rounds.map(r=>`<li>${esc(r.name)} <span class="mute">(${r.qs.length} Fragen)</span></li>`).join('')+(g.fin?`<li>Finale mit Wetteinsatz <span class="mute">(1 Frage)</span></li>`:'');$('evCode').textContent=S.cfg.per+':'+evCode()}
@@ -753,8 +769,9 @@ function renderTeamLive(){const st=LV.st||{scr:'lobby'},el=$('tvLive'),mine=TV.m
 
 /* Kalle */
 async function autoIntro(){const my=++tok;const g=S.game,r=g.rounds[g.r];await say(line('intro',{n:r.name.replace(/[?!.]+$/,''),i:g.r+1}));if(my!==tok||!auto())return;await wait(400);if(my===tok)act('introGo')}
-async function autoQuestion(){const my=++tok;const g=S.game,q=cur();let txt=(g.inFinal?'Die Finalfrage: ':`Frage ${g.q+1}. `)+(q.say||q.t);
- const opts=q.o&&!q.open&&!q.big?' '+q.o.map((o,i)=>L[i]+': '+o+'.').join(' '):'';
+function asQuestion(q){let t=String(q.say||q.t).trim();if(q.o&&q.o.length===2&&!q.say)return t.replace(/[.!]?$/,'.')+' Wahr oder falsch?';if(!q.say&&!/[?!.]$/.test(t))t+='?';return t}
+async function autoQuestion(){const my=++tok;const g=S.game,q=cur();let txt=(g.inFinal?'Und jetzt die Finalfrage. ':`Frage ${g.q+1}. `)+asQuestion(q);
+ const opts=q.o&&!q.open&&!q.big&&q.o.length>2?' '+q.o.map((o,i)=>(i===q.o.length-1?'Oder ':'')+L[i]+', '+String(o).replace(/[.!?]$/,'')+(i===q.o.length-1?'?':'.')).join(' '):'';
  if(!S.cfg.google)txt+=opts;
  await say(txt);if(my!==tok||!live())return;startClock();if(S.cfg.google&&opts)await say(opts.trim())}
 async function autoReveal(){const my=++tok;const g=S.game,r=g.rounds[g.r];await say('Zeit für die Auflösung.');for(let i=g.rev;i<r.qs.length;i++){if(my!==tok||!live())return;g.rev=i+1;render();const q=r.qs[i];await say(`Frage ${i+1}: ${q.word||ansText(q)}.`);await wait(300)}if(my===tok&&live())await say(line('punkte'))}
@@ -796,6 +813,7 @@ function act(a,b={dataset:{}},e){const v=b.dataset.v,c=S.cfg,g=S.game;
   case 'ready':S.screen='ready';break;
   case 'openRoom':if(!LV.code)hostCreate();return;
   case 'rescore':if(LV.code)scoreRound(g.r);break;
+  case 'voiceTest':speakNow('Frage drei. Aus welchem Land stammt das Bier Guinness? A, Irland. B, England. C, Schottland. Oder D, Belgien?');return;
   case 'sheet':S.screen='sheet';break;
   case 'download':saveFile('Kneipenquiz-Ankreuzbogen.html','<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Ankreuzbogen</title><style>@page{margin:14mm}body{margin:0}</style></head><body>'+sheetHTML()+'</body></html>');return;
   case 'cards':saveFile('Kneipenquiz-Moderationskarten.html',cardsHTML());return;
@@ -848,6 +866,7 @@ document.addEventListener('pointerdown',e=>{const b=e.target.closest('[data-act=
 ['pointerup','pointercancel'].forEach(ev=>document.addEventListener(ev,()=>fl.classList.add('hide')));
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.team!==undefined){S.cfg.teams[+t.dataset.team]=t.value||('Team '+(+t.dataset.team+1));save()}if(t.dataset.tv){TV.ans[t.dataset.tv]=t.value;saveTV()}});
 document.addEventListener('change',e=>{const t=e.target;const g=S.game;
+ if(t.id==='inVoice'){S.cfg.voice=t.value;render();return}
  if(t.id==='inTeams'){const n=clamp(parseInt(t.value,10)||S.cfg.teams.length,2,15);while(S.cfg.teams.length<n)S.cfg.teams.push('Team '+(S.cfg.teams.length+1));S.cfg.teams.length=n;render()}
  if(t.id==='inTime'){S.cfg.time=clamp(parseInt(t.value,10)||S.cfg.time,5,600);render()}
  if(t.dataset.pt!==undefined&&g){g.pts[g.r][+t.dataset.pt]=clamp(parseInt(t.value,10)||0,0,g.rounds[g.r].qs.length);render()}
