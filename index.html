@@ -101,7 +101,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
       <h1 class="comic">Kneipenquiz!</h1>
       <p class="lead">Der Quizmaster für euren Abend mit bis zu 60 Leuten. Das Bierglas ist die Uhr, Kalle moderiert auf Wunsch selbst, und die Fragen gehen nicht aus.</p>
       <ul class="feat">
-        <li>Über 260 Fragen in 22 Kategorien, für alle Generationen. Was dran war, kommt so schnell nicht wieder.</li>
+        <li>Fast 1.400 Fragen in 22 Kategorien, für alle Generationen. Was dran war, kommt so schnell nicht wieder.</li>
         <li>Rätsel- und Mitmachrunden, die sich jedes Mal neu erzeugen.</li>
         <li>Eigene Runden zu jedem Thema, von Claude geschrieben.</li>
         <li>Wetteinsatz-Finale, Joker, Publikumsjoker und Google-Bremse.</li>
@@ -445,11 +445,13 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 <div id="toast" class="hide" style="position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#111;padding:10px 16px;border-radius:12px;font-weight:600;z-index:30;border:3px solid #0b1a13"></div>
 
 <script src="fragen.js"></script>
+<script src="fragen-extra.js"></script>
 <script src="firebase-config.js"></script>
 <script src="qrcode.js"></script>
 <script>
 {
 const KEY='kneipenquiz-v1',UKEY='kneipenquiz-used-v1',TKEY='kneipenquiz-team-v1',CKEY='kneipenquiz-cmd';
+if(window.QX&&window.QUIZ){QUIZ.kategorien.forEach(k=>{if(QX[k.id])k.fragen=k.fragen.concat(QX[k.id])});if(QX.woerter)QUIZ.woerter=QUIZ.woerter.concat(QX.woerter)}
 const Q=window.QUIZ||{kategorien:[],woerter:['QUIZ']};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
