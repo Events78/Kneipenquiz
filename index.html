@@ -218,6 +218,12 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
     <p class="hint">Teams scannen den Code oder öffnen den Link und geben ihren Teamnamen ein. Die Antworten kommen automatisch bei dir an, die Punkte werden vorgeschlagen.</p>
     <div class="row" style="align-items:flex-start"><div id="qr" style="background:#fff;padding:10px;border-radius:10px;width:220px;height:220px"></div><div style="flex:1 1 240px;display:grid;gap:8px"><p id="joinLink" style="word-break:break-all;font-weight:600"></p><p class="hint" id="liveStatus"></p><div id="joined" class="chips"></div></div></div>
   </div>
+  <div class="panel field" id="liveOffer">
+    <h2>Live per Handy mit QR-Code</h2>
+    <p class="hint">Eröffne einen Live-Raum. Dann erscheint hier ein QR-Code, den die Teams mit dem Handy scannen.</p>
+    <div class="row"><button class="pri" data-act="openRoom">Live-Raum eröffnen</button></div>
+    <p class="hint" id="liveErr" style="color:#ffb4a8"></p>
+  </div>
   <div class="panel field" id="offlinePhone">
     <h2>Handy statt Papier</h2>
     <p class="hint">Jedes Team öffnet die Seite auf einem Handy, tippt auf „Team-Handy“ und gibt diesen Code ein. Zur Auflösung zeigen die Teams ihre Antwortkarte vor.</p>
@@ -427,6 +433,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 
 <script src="fragen.js"></script>
 <script src="firebase-config.js"></script>
+<script src="qrcode.js"></script>
 <script>
 {
 const KEY='kneipenquiz-v1',UKEY='kneipenquiz-used-v1',TKEY='kneipenquiz-team-v1',CKEY='kneipenquiz-cmd';
@@ -568,7 +575,7 @@ function renderSetup(){const c=S.cfg;const it=$('inTeams');if(document.activeEle
  $('voiceHint').textContent=c.modMode==='mensch'?'':tts?'Kalle spricht mit einer Claude-Stimme.':('speechSynthesis' in window)?'Kalle spricht mit der Stimme deines Browsers.':'Dieses Gerät kann nicht sprechen. Kalle zeigt seine Sätze dann nur an.';
  const mins=Math.round(c.rounds.length*c.per*(effTime()+(c.mod?20:25))/60+c.rounds.length*8);$('buildHint').textContent=c.rounds.length?`${c.rounds.length} Runden mit je ${c.per} Fragen${c.final?' plus Finale':''}, etwa ${mins} Minuten mit Auflösung.`:'Wähle mindestens eine Runde.';
  $('aiBox').classList.toggle('hide',!sampleOK)}
-function renderReady(){const g=S.game;$('lobby').classList.toggle('hide',!LV.code);$('offlinePhone').classList.toggle('hide',!!LV.code);if(LV.code)renderLobby();$('readyRounds').innerHTML=g.rounds.map(r=>`<li>${esc(r.name)} <span class="mute">(${r.qs.length} Fragen)</span></li>`).join('')+(g.fin?`<li>Finale mit Wetteinsatz <span class="mute">(1 Frage)</span></li>`:'');$('evCode').textContent=S.cfg.per+':'+evCode()}
+function renderReady(){const g=S.game;$('lobby').classList.toggle('hide',!LV.code);$('offlinePhone').classList.toggle('hide',!!LV.code);$('liveOffer').classList.toggle('hide',!!LV.code||!window.FIREBASE_CONFIG);$('liveErr').textContent=LV.err||'';if(LV.code)renderLobby();$('readyRounds').innerHTML=g.rounds.map(r=>`<li>${esc(r.name)} <span class="mute">(${r.qs.length} Fragen)</span></li>`).join('')+(g.fin?`<li>Finale mit Wetteinsatz <span class="mute">(1 Frage)</span></li>`:'');$('evCode').textContent=S.cfg.per+':'+evCode()}
 function cur(){const g=S.game;return g.inFinal?g.fin.q:g.rounds[g.r].qs[g.q]}
 function ansText(q){return q.open?q.a:`${L[q.a]}, ${q.o[q.a]}`}
 function renderPlay(){const g=S.game;if(!g)return;const intro=g.phase==='intro'&&!g.inFinal;
@@ -650,7 +657,7 @@ async function makeAI(){const topic=$('inTopic').value.trim();if(!topic){$('inTo
 async function saveFile(name,html){if(downloads){try{await downloads.save({filename:name,data:html});toast('Gespeichert. Datei öffnen und drucken.')}catch(e){toast('Speichern abgebrochen.')}}else toast('Speichern ist hier nicht möglich.')}
 
 /* Live-Modus mit Firebase */
-const LV={code:null,db:null,uid:null,teams:{},ans:{},last:'',off:0,st:null,qrTried:false};
+const LV={code:null,db:null,uid:null,teams:{},ans:{},last:'',off:0,st:null,qrTried:false,err:''};
 const FB_V='10.12.2';
 function loadScript(src){return new Promise((res,rej)=>{const el=document.createElement('script');el.src=src;el.onload=res;el.onerror=rej;document.head.appendChild(el)})}
 async function fbInit(){if(LV.db)return;const cfg=window.FIREBASE_CONFIG;if(!cfg)throw new Error('noconfig');
@@ -660,8 +667,8 @@ async function fbInit(){if(LV.db)return;const cfg=window.FIREBASE_CONFIG;if(!cfg
 const TS=()=>firebase.database.ServerValue.TIMESTAMP;
 const roomRef=p=>LV.db.ref('rooms/'+LV.code+(p?'/'+p:''));
 function makeCode(){const A='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let x='';for(let i=0;i<5;i++)x+=A[rnd(A.length)];return x}
-async function hostCreate(){try{await fbInit();LV.code=makeCode();await roomRef('meta').set({host:LV.uid,created:TS()});S.live={code:LV.code};hostListen();LV.last='';pushState();save();if(S.screen==='ready')renderReady()}
- catch(e){LV.code=null;S.live=null;toast('Der Live-Raum ließ sich nicht eröffnen. Prüfe die Firebase-Einstellungen.');if(S.screen==='ready')renderReady()}}
+async function hostCreate(){LV.err='Live-Raum wird eröffnet …';if(S.screen==='ready')renderReady();try{await fbInit();LV.code=makeCode();await roomRef('meta').set({host:LV.uid,created:TS()});LV.err='';S.live={code:LV.code};hostListen();LV.last='';pushState();save();if(S.screen==='ready')renderReady()}
+ catch(e){LV.code=null;S.live=null;const m=String(e&&(e.code||e.message)||e);LV.err=/admin-restricted|operation-not-allowed/.test(m)?'Firebase lässt keine anonyme Anmeldung zu. Aktiviere unter Authentication die Anmeldemethode „Anonym“.':/unauthorized-domain/.test(m)?'Diese Adresse ist in Firebase nicht freigegeben. Trage sie unter Authentication > Einstellungen > Autorisierte Domains ein.':/PERMISSION_DENIED|permission/i.test(m)?'Die Datenbank hat den Zugriff verweigert. Prüfe die Regeln der Realtime Database.':'Der Live-Raum ließ sich nicht eröffnen ('+m.slice(0,80)+'). Prüfe die Internetverbindung und die Firebase-Einstellungen.';if(S.screen==='ready')renderReady()}}
 async function hostResume(code){try{await fbInit();LV.code=code;hostListen();LV.last='';render()}catch(e){}}
 function hostListen(){roomRef('teams').on('value',x=>{LV.teams=x.val()||{};if(S.screen==='ready')renderLobby()});
  roomRef('answers').on('value',x=>{LV.ans=x.val()||{};const g=S.game;if(!g)return;
@@ -672,7 +679,8 @@ let qrDone='';
 function renderLobby(){$('roomCode').textContent=LV.code||'';const u=joinUrl();$('joinLink').textContent=u;const n=Object.keys(LV.teams).length;
  $('liveStatus').textContent=n?`${n} ${n===1?'Team ist':'Teams sind'} im Raum.`:'Noch kein Team im Raum.';
  $('joined').innerHTML=Object.values(LV.teams).map(t=>`<span class="chip" style="cursor:default;box-shadow:none">${esc(t.name||'Team')}</span>`).join('');
- if(window.QRCode){if(qrDone!==u){$('qr').innerHTML='';new QRCode($('qr'),{text:u,width:200,height:200});qrDone=u}}
+ if(window.qrcode){if(qrDone!==u){try{const qr=qrcode(0,'M');qr.addData(u);qr.make();$('qr').innerHTML=qr.createSvgTag(6,2);const sv=$('qr').querySelector('svg');if(sv){sv.removeAttribute('width');sv.removeAttribute('height');sv.style.width='100%';sv.style.height='100%'}qrDone=u}catch(err){$('qr').textContent='QR-Code nicht verfügbar. Nutzt den Link.'}}}
+ else if(window.QRCode){if(qrDone!==u){$('qr').innerHTML='';new QRCode($('qr'),{text:u,width:200,height:200});qrDone=u}}
  else if(!LV.qrTried){LV.qrTried=true;loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js').then(renderLobby).catch(()=>{$('qr').textContent='QR-Code nicht verfügbar. Nutzt den Link.'})}}
 const liveKey=()=>S.game.inFinal?'f':S.game.r+'_'+S.game.q;
 function pushState(){if(!LV.code||!LV.db||!S.game||isMod||TV.live)return;const g=S.game,t=T();let st={scr:'lobby'};
@@ -756,12 +764,13 @@ function act(a,b={dataset:{}},e){const v=b.dataset.v,c=S.cfg,g=S.game;
   case 'per':c.per=+v;break;
   case 'time':c.time=+v;break;
   case 'glass':c.glass=v;break;
-  case 'mode':c.mode=v;break;
+  case 'mode':c.mode=v;if(window.FIREBASE_CONFIG)c.live=v!=='bogen';break;
   case 'tog':c[b.dataset.k]=!c[b.dataset.k];break;
   case 'modm':c.modMode=v;c.mod=v!=='mensch';c.modPause=false;if(c.mod)say('Hallo, ich bin Kalle. Ich freue mich auf den Abend.');break;
   case 'ai':makeAI();return;
   case 'build':if(!c.rounds.length){toast('Wähle mindestens eine Runde.');return}buildGame();S.screen='ready';LV.code=null;S.live=null;if(c.live)hostCreate();break;
   case 'ready':S.screen='ready';break;
+  case 'openRoom':if(!LV.code)hostCreate();return;
   case 'sheet':S.screen='sheet';break;
   case 'download':saveFile('Kneipenquiz-Ankreuzbogen.html','<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Ankreuzbogen</title><style>@page{margin:14mm}body{margin:0}</style></head><body>'+sheetHTML()+'</body></html>');return;
   case 'cards':saveFile('Kneipenquiz-Moderationskarten.html',cardsHTML());return;
