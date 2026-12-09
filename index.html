@@ -249,6 +249,13 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 .opt b{font-family:Bangers,sans-serif;font-weight:400;font-size:1.5em;width:1.2em;flex:none}
 .o0{background:#b63a2a}.o1{background:#2f6fc2}.o2{background:#b98a1f}.o3{background:#2f8a58}
 .opt.dim{opacity:.25}.opt.win{outline:5px solid var(--ink);outline-offset:3px}
+.opt .cnt{margin-left:auto;background:rgba(0,0,0,.35);border-radius:999px;padding:2px 12px;font-size:.8em;white-space:nowrap}
+.opt.dim .cnt{opacity:1}
+.lres{margin-top:14px;background:rgba(0,0,0,.25);border-radius:12px;padding:12px 14px;display:grid;gap:6px;font-size:18px}
+.lres b{color:var(--brass)}
+.lres .tl{display:flex;flex-wrap:wrap;gap:6px}
+.lres .tl span{background:var(--panel2);border-radius:999px;padding:3px 10px;font-size:15px}
+.lres .tl span.ok{background:#2f8a58}.lres .tl span.no{background:#5a2a24}
 .openq,.wait{font-size:20px;color:var(--mute);border:3px dashed var(--line);border-radius:14px;padding:16px}
 .ans{margin-top:16px;font-size:24px;font-weight:700;color:var(--brass)}
 .expl{margin-top:4px;color:var(--mute);font-size:18px}
@@ -334,6 +341,11 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 </style>
 <section id="sRound" class="wrap hide">
   <div class="panel row" style="justify-content:space-between"><h1 id="rTitle" class="comic" style="font-size:clamp(32px,4.5vw,52px);color:var(--brass)"></h1><div class="row"><button data-act="revOne">Nächste Lösung</button><button data-act="revAll">Alle zeigen</button></div></div>
+  <div class="panel hide" id="roundRes" style="margin-top:14px">
+    <div class="row" style="justify-content:space-between"><h2 style="font-size:24px">Rundenergebnis der Handy-Teams</h2><button data-act="rescore">Neu auswerten</button></div>
+    <p class="hint">Automatisch ausgewertet. Korrigieren kannst du unten bei den Punkten.</p>
+    <div class="bars" id="roundBars"></div>
+  </div>
   <div class="rev" id="revList"></div>
   <div class="panel" style="margin-top:18px">
     <h2 style="font-size:24px">Punkte dieser Runde</h2>
@@ -584,19 +596,19 @@ function renderPlay(){const g=S.game;if(!g)return;const intro=g.phase==='intro'&
  const r=g.rounds[g.r];
  $('pTitle').innerHTML=g.inFinal?`<span>Finale</span> · Wetteinsatz`:`Runde ${g.r+1} von ${g.rounds.length} · <span>${esc(r.name)}</span>`;
  if(intro){$('iR').textContent=`Runde ${g.r+1} von ${g.rounds.length}`;$('iName').textContent=r.name;$('iDesc').textContent=r.desc;return}
- const q=cur(),showA=g.phase==='a',t=T(),hideOpts=S.cfg.google&&!t.started&&!showA;
+ const q=cur(),showA=g.phase==='a',t=T(),hideOpts=S.cfg.google&&!t.started&&!showA;const cnts=liveCounts(q,t.done||showA);
  $('pGb').innerHTML=S.cfg.google?'<span class="gb">Google-Bremse: Handys mit dem Display nach unten!</span>':'';
  $('pNum').textContent=g.inFinal?`Finalfrage · ${g.fin.name}`:`Frage ${g.q+1} von ${r.qs.length}${q.sub&&!q.task?' · '+q.sub:''}`;
  const pt=$('pText');pt.textContent=q.t;pt.classList.toggle('big',!!q.big);
  $('pOpts').innerHTML=q.task?`<div class="openq">${esc(q.sub)}${q.word?' Den Begriff siehst du im Moderatorfenster oder hier, solange du die Taste gedrückt hältst.':''}</div>${q.word?'<div class="row" style="margin-top:10px"><button data-act="flash">Begriff zeigen (gedrückt halten)</button></div>':''}`
   :q.open?`<div class="openq">Offene Antwort: Schreibt eure Lösung auf.</div>`
   :hideOpts?`<div class="wait">Die Antworten erscheinen, sobald die Uhr läuft.</div>`
-  :`<div class="opts">${q.o.map((o,i)=>`<div class="opt o${i}${showA?(i===q.a?' win':' dim'):''}"><b>${L[i]}</b><span>${esc(o)}</span></div>`).join('')}</div>`;
- $('pAns').innerHTML=showA?`<p class="ans">Lösung: ${esc(ansText(q))}</p>${q.x&&!q.task?`<p class="expl">${esc(q.x)}</p>`:''}`:'';
+  :`<div class="opts">${q.o.map((o,i)=>`<div class="opt o${i}${showA?(i===q.a?' win':' dim'):''}"><b>${L[i]}</b><span>${esc(o)}</span>${cnts?`<span class="cnt">${cnts[i]} ${cnts[i]===1?'Team':'Teams'}</span>`:''}</div>`).join('')}</div>`;
+ $('pAns').innerHTML=(showA?`<p class="ans">Lösung: ${esc(ansText(q))}</p>${q.x&&!q.task?`<p class="expl">${esc(q.x)}</p>`:''}`:'')+liveResult(q,showA,t.done);
  const last=g.inFinal||g.q===r.qs.length-1;
  $('pCtl').innerHTML=`${g.inFinal?'':'<button data-act="prevQ">Zurück</button>'}<button class="${t.paused&&!t.done?'pri':''}" data-act="clock">${t.done?'Uhr neu':t.paused?(t.started?'Weiter':'Uhr starten'):'Pause'}</button><button data-act="plus">+10 s</button><button data-act="showA">${showA?'Lösung verbergen':'Lösung zeigen'}</button><button class="${t.done?'pri':''}" data-act="nextQ">${g.inFinal?'Ergebnis eintragen':last?'Runde auflösen':'Nächste Frage'}</button>`;
  tick();liveLine();pushState()}
-function renderRound(){const g=S.game,r=g.rounds[g.r];$('rTitle').textContent=`Auflösung: ${r.name}`;
+function renderRound(){const g=S.game,r=g.rounds[g.r];$('rTitle').textContent=`Auflösung: ${r.name}`;renderRoundRes();
  $('revList').innerHTML=r.qs.map((q,i)=>{const vis=i<g.rev;return `<div class="ri"><b>${i+1}</b><span>${esc(q.t)}</span><span class="a${vis?'':' hid'}">${vis?esc(ansText(q))+(q.x&&!q.task?` <span class="mute" style="font-weight:500">· ${esc(q.x)}</span>`:''):'Lösung folgt'}${vis&&LV.code?liveStat(g.r+'_'+i,q):''}</span></div>`}).join('');
  const max=r.qs.length;$('ptsHint').textContent=`Ein Punkt pro richtiger Antwort, höchstens ${max}.${S.cfg.joker?' Mit Joker zählt die Runde doppelt.':''}${S.cfg.pj?' Den Publikumsjoker darf jedes Team einmal einsetzen: Es darf ein anderes Team um Rat fragen.':''}${r.art==='num'?' Bei Schätzfragen bekommt das Team den Punkt, das am nächsten dran ist.':''}`;
  $('ptsTable').innerHTML=`<tr><th>Team</th><th>Punkte</th>${S.cfg.joker?'<th>Joker</th>':''}${S.cfg.pj?'<th>Publikum</th>':''}<th style="text-align:right">Gesamt</th></tr>`+TN().map((n,i)=>{const p=g.pts[g.r][i],jk=g.joker[i],pj=g.pj[i];
@@ -673,7 +685,7 @@ async function hostResume(code){try{await fbInit();LV.code=code;hostListen();LV.
 function hostListen(){roomRef('teams').on('value',x=>{LV.teams=x.val()||{};if(S.screen==='ready')renderLobby()});
  roomRef('answers').on('value',x=>{LV.ans=x.val()||{};const g=S.game;if(!g)return;
   if(S.screen==='bet'){const b=LV.ans.bet||{};g.ids.forEach((id,i)=>{if(id&&b[id])g.bets[i]=clamp(parseInt(b[id].v,10)||0,0,Math.max(0,total(i)))});renderBet()}
-  if(S.screen==='play')liveLine();if(S.screen==='round')renderRound()})}
+  if(S.screen==='play')renderPlay();if(S.screen==='round')renderRound()})}
 function joinUrl(){return location.origin+location.pathname+'?raum='+LV.code}
 let qrDone='';
 function renderLobby(){$('roomCode').textContent=LV.code||'';const u=joinUrl();$('joinLink').textContent=u;const n=Object.keys(LV.teams).length;
@@ -704,6 +716,18 @@ function scoreFinal(){const g=S.game,A=LV.ans.f||{};g.ids.forEach((id,i)=>{if(id
 function liveStat(key,q){const A=LV.ans[key]||{},ids=S.game.ids.filter(Boolean);if(!ids.length||q.task)return '';const n=ids.filter(id=>A[id]).length;
  if(q.est!=null)return ` <span class="mute" style="font-weight:500">· ${n} Schätzungen</span>`;const k=ids.filter(id=>A[id]&&ok(q,A[id].v)).length;return ` <span class="mute" style="font-weight:500">· ${k} von ${ids.length} Teams richtig</span>`}
 function liveLine(){const el=$('pLive');const g=S.game;if(!LV.code||!g||g.phase==='intro'&&!g.inFinal){el.textContent='';return}const ids=g.ids.filter(Boolean);if(!ids.length){el.textContent='';return}const A=LV.ans[liveKey()]||{};const n=ids.filter(id=>A[id]).length;el.textContent=`${n} von ${ids.length} Handy-Teams haben geantwortet.`}
+function liveIds(){return S.game?S.game.ids.map((id,i)=>({id,i,n:S.game.teams[i]})).filter(x=>x.id):[]}
+function liveCounts(q,on){if(!LV.code||!on||!q.o||q.open)return null;const ids=liveIds();if(!ids.length)return null;const A=LV.ans[liveKey()]||{};return q.o.map((_,k)=>ids.filter(x=>A[x.id]&&A[x.id].v===L[k]).length)}
+function liveResult(q,showA,done){if(!LV.code||q.task||!(showA||done))return '';const ids=liveIds();if(!ids.length)return '';const A=LV.ans[liveKey()]||{};
+ const given=ids.filter(x=>A[x.id]),none=ids.filter(x=>!A[x.id]);
+ if(!showA){return `<div class="lres"><span><b>${given.length} von ${ids.length}</b> Handy-Teams haben geantwortet.${q.open?' Lösung und Auswertung folgen.':''}</span></div>`}
+ if(q.est!=null){const rows=given.map(x=>({x,v:numv(A[x.id].v)})).filter(r=>!isNaN(r.v)).sort((a,b)=>Math.abs(a.v-q.est)-Math.abs(b.v-q.est));const best=rows.length?Math.abs(rows[0].v-q.est):null;
+  return `<div class="lres"><span><b>Am nächsten dran:</b> ${rows.filter(r=>Math.abs(r.v-q.est)===best).map(r=>esc(r.x.n)).join(', ')||'niemand'}</span><div class="tl">${rows.map(r=>`<span class="${Math.abs(r.v-q.est)===best?'ok':''}">${esc(r.x.n)}: ${esc(A[r.x.id].v)}</span>`).join('')}</div></div>`}
+ const right=given.filter(x=>ok(q,A[x.id].v)),wrong=given.filter(x=>!ok(q,A[x.id].v));
+ return `<div class="lres"><span><b>${right.length} von ${ids.length}</b> Handy-Teams lagen richtig.</span><div class="tl">${right.map(x=>`<span class="ok">${esc(x.n)}${q.open?': '+esc(A[x.id].v):''}</span>`).join('')}${wrong.map(x=>`<span class="no">${esc(x.n)}${q.open?': '+esc(A[x.id].v):''}</span>`).join('')}${none.map(x=>`<span>${esc(x.n)}: keine Antwort</span>`).join('')}</div></div>`}
+function renderRoundRes(){const g=S.game,ids=liveIds();const box=$('roundRes');if(!LV.code||!ids.length){box.classList.add('hide');return}box.classList.remove('hide');
+ const max=g.rounds[g.r].qs.length;const arr=ids.map(x=>({n:x.n,p:g.pts[g.r][x.i]*(g.joker[x.i]===g.r?2:1),j:g.joker[x.i]===g.r})).sort((a,b)=>b.p-a.p);const mx=Math.max(1,max*2,...arr.map(a=>a.p));
+ $('roundBars').innerHTML=arr.map((a,i)=>`<div class="bar${i===0&&a.p>0?' first':''}"><span class="pl">${i+1}.</span><span class="nm">${esc(a.n)}${a.j?' <span class="zit" style="background:var(--brass)">Joker</span>':''}</span><span class="tr"><span class="fill" style="width:${a.p/mx*100}%"></span></span><span class="sc">${a.p}</span></div>`).join('')}
 /* Team-Handy live */
 async function teamJoin(code,name){try{$('tvErr').textContent='Verbinde …';await fbInit();LV.code=code;const m=await roomRef('meta').once('value');if(!m.exists()){$('tvErr').textContent='Diesen Raum gibt es nicht. Bitte den Code prüfen.';LV.code=null;return}
  await roomRef('teams/'+LV.uid).set({name:name||'Team',t:TS()});TV.live=code;TV.name=name;TV.mine={};saveTV();teamListen();$('tvErr').textContent='';render()}
@@ -771,6 +795,7 @@ function act(a,b={dataset:{}},e){const v=b.dataset.v,c=S.cfg,g=S.game;
   case 'build':if(!c.rounds.length){toast('Wähle mindestens eine Runde.');return}buildGame();S.screen='ready';LV.code=null;S.live=null;if(c.live)hostCreate();break;
   case 'ready':S.screen='ready';break;
   case 'openRoom':if(!LV.code)hostCreate();return;
+  case 'rescore':if(LV.code)scoreRound(g.r);break;
   case 'sheet':S.screen='sheet';break;
   case 'download':saveFile('Kneipenquiz-Ankreuzbogen.html','<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Ankreuzbogen</title><style>@page{margin:14mm}body{margin:0}</style></head><body>'+sheetHTML()+'</body></html>');return;
   case 'cards':saveFile('Kneipenquiz-Moderationskarten.html',cardsHTML());return;
