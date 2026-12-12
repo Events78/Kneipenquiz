@@ -43,6 +43,11 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 #bg{position:fixed;inset:0;z-index:-1;overflow:hidden}
 #bg svg{width:100%;height:100%;display:block}
 #bg::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(10,6,4,.35),rgba(10,6,4,.55))}
+.bgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.bgt{display:grid;gap:6px;padding:6px;text-align:left;min-height:0;box-shadow:none;border:2px solid var(--line);background:var(--panel2)}
+.bgt[aria-pressed=true]{border-color:var(--brass);box-shadow:0 0 0 2px var(--brass)}
+.bgt .th{aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#000}.bgt .th svg{width:100%;height:100%;display:block}
+.bgt b{font-size:15px}.bgt small{font-size:12px;color:var(--mute,#b9c4bd);font-weight:400;line-height:1.3}
 </style>
 <div id="bg" aria-hidden="true">
 <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMax slice">
@@ -172,6 +177,12 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
     <div class="row"><span class="lbl">Bierglas</span><div class="chips" id="glassChips"></div></div>
     <div class="row"><span class="lbl">Antworten per</span><div class="chips" id="modeChips"></div></div>
     <div class="chips"><button class="chip" id="tAuto" data-act="tog" data-k="auto">Uhr startet automatisch</button><button class="chip" id="tJoker" data-act="tog" data-k="joker">Joker: eine Runde doppelt</button><button class="chip" id="tPj" data-act="tog" data-k="pj">Publikumsjoker</button><button class="chip" id="tFinal" data-act="tog" data-k="final">Finale mit Wetteinsatz</button><button class="chip" id="tSound" data-act="tog" data-k="sound">Ton</button></div>
+  </div>
+
+  <div class="panel field">
+    <h2>Hintergrund</h2>
+    <p class="hint">Passend zur Stadt oder zum Anlass. Die Wahl gilt sofort, auch auf dem Beamer.</p>
+    <div class="bgs" id="bgChips"></div>
   </div>
 
   <div class="panel field">
@@ -448,6 +459,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 <script src="fragen-extra.js"></script>
 <script src="firebase-config.js"></script>
 <script src="qrcode.js"></script>
+<script src="hintergruende.js"></script>
 <script>
 {
 const KEY='kneipenquiz-v1',UKEY='kneipenquiz-used-v1',TKEY='kneipenquiz-team-v1',CKEY='kneipenquiz-cmd';
@@ -478,7 +490,7 @@ const PRESETS=[
  ['Spaß und Rätsel',['emoji','wf','kritzel','odd','anagramm','stumm']],
  ['Bunt gemischt',null]];
 const TOPICS=['Osnabrück','Unsere Region','80er-Jahre','Weihnachten weltweit','Bier und Brauereien','Fußball-Legenden'];
-const fresh=()=>({screen:'start',cfg:{teams:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6','Team 7','Team 8'],rounds:[],per:8,time:30,mode:'bogen',auto:true,joker:true,pj:true,final:true,sound:true,google:false,mod:false,modMode:'mensch',voice:'',modPause:false,glass:'leer',live:false,ai:[]},game:null,live:null,timer:{end:0,left:30,dur:30,paused:true,done:false,started:false}});
+const fresh=()=>({screen:'start',cfg:{teams:['Team 1','Team 2','Team 3','Team 4','Team 5','Team 6','Team 7','Team 8'],rounds:[],per:8,time:30,mode:'bogen',auto:true,joker:true,pj:true,final:true,sound:true,google:false,mod:false,modMode:'mensch',voice:'',modPause:false,glass:'leer',bg:'klassik',live:false,ai:[]},game:null,live:null,timer:{end:0,left:30,dur:30,paused:true,done:false,started:false}});
 let S=fresh();
 let isMod=false;
 function load(d){try{if(!d||!d.cfg){const raw=localStorage.getItem(KEY);d=raw?JSON.parse(raw):null}}catch(e){d=null}if(d&&d.cfg){S=Object.assign(fresh(),d);S.cfg=Object.assign(fresh().cfg,d.cfg);S.timer=Object.assign(fresh().timer,d.timer||{})}}
@@ -587,7 +599,7 @@ function show(id){SCREENS.forEach(s=>$(s).classList.toggle('hide',s!==id))}
 function chips(el,arr,cur,act,lab){el.innerHTML=arr.map(v=>`<button class="chip" data-act="${act}" data-v="${esc(v)}" aria-pressed="${v===cur}">${esc(lab?lab(v):v)}</button>`).join('')}
 function render(){save();setTimeout(pushState,0);const m={start:'sStart',setup:'sSetup',ready:'sReady',play:'sPlay',round:'sRound',board:'sBoard',bet:'sBet',final:'sFinal',sheet:'sSheet',team:'sTeam',mod:'sMod'};show(m[S.screen]);
  ({start:()=>$('btnResume').classList.toggle('hide',!S.game),setup:renderSetup,ready:renderReady,play:renderPlay,round:renderRound,board:renderBoard,bet:renderBet,final:renderFinal,sheet:renderSheet,team:renderTeam,mod:modTick}[S.screen]||(()=>{}))()}
-function renderSetup(){const c=S.cfg;const it=$('inTeams');if(document.activeElement!==it)it.value=c.teams.length;
+function renderSetup(){const c=S.cfg;if(typeof renderBgChips==='function')renderBgChips();const it=$('inTeams');if(document.activeElement!==it)it.value=c.teams.length;
  $('teamNames').innerHTML=c.teams.map((n,i)=>`<input data-team="${i}" value="${esc(n)}" aria-label="Name Team ${i+1}">`).join('');
  $('presets').innerHTML=PRESETS.map((p,i)=>`<button data-act="preset" data-v="${i}">${esc(p[0])}</button>`).join('');
  $('cats').innerHTML=GROUPS.map(g=>{const cs=allCats().filter(k=>groupOf(k)===g);if(!cs.length)return '';return `<p class="grp">${g}</p><div class="cats">${cs.map(cat=>{const k=c.rounds.filter(r=>r===cat.id).length,fc=freeCount(cat);return `<button class="cat" data-act="cat" data-v="${esc(cat.id)}" aria-pressed="${k>0}">${esc(cat.name)}${k>1?' ×'+k:''}<small>${esc(cat.desc||DESC[cat.art]||'')}</small><small>${fc===Infinity?'unbegrenzt neu':fc+' von '+cat.fragen.length+' noch neu'}</small></button>`}).join('')}</div>`}).join('');
@@ -877,10 +889,19 @@ document.addEventListener('keydown',e=>{if(S.screen!=='play'||e.target.closest('
 window.addEventListener('storage',e=>{if(isMod&&e.key===KEY){modTick();return}if(!isMod&&e.key===CKEY&&e.newValue){try{const c=JSON.parse(e.newValue);act(c.a)}catch(err){}}});
 setInterval(tick,200);
 
-function start(d){load(d);const rp=new URLSearchParams(location.search).get('raum');if(rp){S.screen='team';TV.join=rp.toUpperCase()}if(location.hash==='#team')S.screen='team';if(S.live&&S.live.code&&S.game&&window.FIREBASE_CONFIG)hostResume(S.live.code);if(TV.live&&window.FIREBASE_CONFIG)teamResume();if(location.hash==='#mod'){isMod=true;S.screen='mod'}render()}
+/* Hintergründe */
+const BGLIST=(()=>{const k=document.getElementById('bg').innerHTML;return [{id:'klassik',name:'Comic-Kneipe',hint:'Das Original mit Dartscheibe',svg:k}].concat(window.BGS||[])})();
+function applyBg(){const b=BGLIST.find(x=>x.id===S.cfg.bg)||BGLIST[0];const el=document.getElementById('bg');if(el.dataset.cur!==b.id){el.innerHTML=b.svg;el.dataset.cur=b.id}}
+function renderBgChips(){const box=document.getElementById('bgChips');if(!box)return;if(!box.dataset.built){box.innerHTML=BGLIST.map(b=>`<button class="bgt" data-bg="${b.id}"><span class="th">${b.svg}</span><b>${esc(b.name)}</b><small>${esc(b.hint)}</small></button>`).join('');box.dataset.built=1;
+ box.addEventListener('click',e=>{const t=e.target.closest('[data-bg]');if(!t)return;S.cfg.bg=t.dataset.bg;save();applyBg();renderBgChips()})}
+ box.querySelectorAll('[data-bg]').forEach(t=>t.setAttribute('aria-pressed',t.dataset.bg===(S.cfg.bg||'klassik')))}
+setInterval(applyBg,1500);
+
+function start(d){load(d);applyBg();const rp=new URLSearchParams(location.search).get('raum');if(rp){S.screen='team';TV.join=rp.toUpperCase()}if(location.hash==='#team')S.screen='team';if(S.live&&S.live.code&&S.game&&window.FIREBASE_CONFIG)hostResume(S.live.code);if(TV.live&&window.FIREBASE_CONFIG)teamResume();if(location.hash==='#mod'){isMod=true;S.screen='mod'}render()}
 window.claude?.hot?.snapshot?.(()=>S);
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data);
 }
+
 </script>
 </body>
 </html>
