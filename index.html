@@ -106,7 +106,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
       <h1 class="comic">Kneipenquiz!</h1>
       <p class="lead">Der Quizmaster für euren Abend mit bis zu 60 Leuten. Das Bierglas ist die Uhr, Kalle moderiert auf Wunsch selbst, und die Fragen gehen nicht aus.</p>
       <ul class="feat">
-        <li>Fast 1.400 Fragen in 22 Kategorien, für alle Generationen. Was dran war, kommt so schnell nicht wieder.</li>
+        <li>Über 1.500 Fragen in 24 Kategorien, für alle Generationen. Was dran war, kommt so schnell nicht wieder.</li>
         <li>Rätsel- und Mitmachrunden, die sich jedes Mal neu erzeugen.</li>
         <li>Eigene Runden zu jedem Thema, von Claude geschrieben.</li>
         <li>Wetteinsatz-Finale, Joker, Publikumsjoker und Google-Bremse.</li>
@@ -254,6 +254,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 .tafel{background:#163628;border:12px solid #7a4a2c;border-radius:16px;box-shadow:inset 0 0 0 3px #0b1a13,0 8px 0 rgba(0,0,0,.4);padding:22px 26px}
 .qnum{color:var(--brass);font-weight:700;font-size:18px}
 .qtext{font-family:'Zilla Slab',Georgia,serif;font-weight:700;font-size:clamp(28px,4vw,56px);line-height:1.12;margin:8px 0 20px;text-wrap:balance}
+.flagimg{width:min(42vw,420px);margin:4px 0 12px}.flagimg svg{width:100%;height:auto;display:block;border-radius:8px;box-shadow:0 6px 0 rgba(0,0,0,.35)}
 .qtext.big{font-size:clamp(44px,8vw,110px);letter-spacing:.05em}
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 @media(max-width:560px){.opts{grid-template-columns:minmax(0,1fr)}}
@@ -296,6 +297,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
     <div class="tafel">
       <div id="pGb"></div>
       <p class="qnum" id="pNum"></p>
+      <div class="flagimg hide" id="pImg"></div>
       <p class="qtext" id="pText"></p>
       <div id="pOpts"></div>
       <div id="pAns"></div>
@@ -462,6 +464,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 
 <script src="fragen.js"></script>
 <script src="fragen-extra.js"></script>
+<script src="fragen-flaggen-bio.js"></script>
 <script src="firebase-config.js"></script>
 <script src="qrcode.js"></script>
 <script src="hintergruende.js"></script>
@@ -469,6 +472,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 {
 const KEY='kneipenquiz-v1',UKEY='kneipenquiz-used-v1',TKEY='kneipenquiz-team-v1',CKEY='kneipenquiz-cmd';
 if(window.QX&&window.QUIZ){QUIZ.kategorien.forEach(k=>{if(QX[k.id])k.fragen=k.fragen.concat(QX[k.id])});if(QX.woerter)QUIZ.woerter=QUIZ.woerter.concat(QX.woerter)}
+if(window.QUIZ_NEU&&window.QUIZ){const have=new Set(QUIZ.kategorien.map(k=>k.id));QUIZ_NEU.forEach(k=>{if(!have.has(k.id))QUIZ.kategorien.push(k)})}
 const Q=window.QUIZ||{kategorien:[],woerter:['QUIZ']};
 const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -516,6 +520,7 @@ function mk(c,i){const f=c.fragen[i];
  if(c.art==='wf')return{t:f[0],o:['Wahr','Falsch'],a:f[1]?0:1,x:f[2]};
  if(c.art==='num')return{t:f[0],open:true,est:Number(f[1]),a:(f[1]>=10000?Number(f[1]).toLocaleString('de-DE'):String(f[1]))+(f[2]?' '+f[2]:''),x:'Wer am nächsten dran ist, bekommt den Punkt.'};
  if(c.art==='pool'){const others=shuffle(c.fragen.filter((_,j)=>j!==i).map(g=>g[1])).slice(0,3);const o=shuffle([f[1]].concat(others));return{t:f[0],big:true,sub:c.frage,o,a:o.indexOf(f[1]),say:'Welcher Film oder welches Sprichwort ist gemeint? Schaut auf die Leinwand.'}}
+ if(c.art==='flagge'){const o=shuffle(f.slice(1,5));return{t:c.frage,img:window.FLAG?window.FLAG(f[0]):'',o,a:o.indexOf(f[1]),say:'Welches Land hat diese Flagge? Schaut auf die Leinwand.'}}
  if(c.art==='odd'){const o=shuffle(f[0].slice());return{t:'Was passt nicht in die Reihe?',o,a:o.indexOf(f[1]),x:f[2]}}}
 function scramble(w){const a=[...w];let s=w,k=0;while(s===w&&k<20){s=shuffle(a.slice()).join('');k++}return s}
 let ohr=0;
@@ -636,7 +641,7 @@ function renderPlay(){const g=S.game;if(!g)return;const intro=g.phase==='intro'&
  const q=cur(),showA=g.phase==='a',t=T(),hideOpts=S.cfg.google&&!t.started&&!showA;const cnts=liveCounts(q,t.done||showA);
  $('pGb').innerHTML=S.cfg.google?'<span class="gb">Google-Bremse: Handys mit dem Display nach unten!</span>':'';
  $('pNum').textContent=g.inFinal?`Finalfrage · ${g.fin.name}`:`Frage ${g.q+1} von ${r.qs.length}${q.sub&&!q.task?' · '+q.sub:''}`;
- const pt=$('pText');pt.textContent=q.t;pt.classList.toggle('big',!!q.big);
+ const pt=$('pText');pt.textContent=q.t;pt.classList.toggle('big',!!q.big);{const pi=$('pImg');if(q.img){if(pi.dataset.k!==q.img){pi.innerHTML=q.img;pi.dataset.k=q.img}pi.classList.remove('hide')}else{pi.classList.add('hide');pi.innerHTML='';pi.dataset.k=''}}
  $('pOpts').innerHTML=q.task?`<div class="openq">${esc(q.sub)}${q.word?' Den Begriff siehst du im Moderatorfenster oder hier, solange du die Taste gedrückt hältst.':''}</div>${q.word?'<div class="row" style="margin-top:10px"><button data-act="flash">Begriff zeigen (gedrückt halten)</button></div>':''}`
   :q.open?`<div class="openq">Offene Antwort: Schreibt eure Lösung auf.</div>`
   :hideOpts?`<div class="wait">Die Antworten erscheinen, sobald die Uhr läuft.</div>`
@@ -667,7 +672,7 @@ function sheetHTML(){const g=S.game;const box='<span style="display:inline-block
  const head=(t,r)=>`<div style="font:700 17px Georgia,serif;border-bottom:2px solid #111;padding-bottom:3px;margin-bottom:4px">${t} <span style="float:right;font:400 13px sans-serif">${r}: ____</span></div>`;
  const blocks=g.rounds.map((r,ri)=>`<div style="break-inside:avoid;margin:0 0 12px">${head('Runde '+(ri+1)+': '+esc(r.name),'Punkte')}${rows(r.qs)}</div>`).join('')+(g.fin?`<div style="break-inside:avoid;margin:0 0 12px">${head('Finale','Einsatz')}${rows([g.fin.q])}</div>`:'');
  return `<div style="font:14px sans-serif;color:#111"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:14px"><div style="font:700 26px Georgia,serif">Kneipenquiz</div><div style="flex:1;max-width:340px">Team: <span style="display:inline-block;width:80%;border-bottom:1px solid #111">&nbsp;</span></div></div>${blocks}<div style="font:700 16px sans-serif;text-align:right;margin-top:8px">Gesamt: ______</div></div>`}
-function cardsHTML(){const g=S.game;const qline=q=>`<li style="margin:0 0 8px"><b>${esc(q.t)}</b>${q.o&&!q.open?`<br><span style="color:#555">${q.o.map((o,j)=>L[j]+': '+esc(o)).join(' · ')}</span>`:''}<br>${q.word?'Begriff':'Lösung'}: <b>${esc(q.word||ansText(q))}</b>${q.x?` · <i>${esc(q.x)}</i>`:''}</li>`;
+function cardsHTML(){const g=S.game;const qline=q=>`<li style="margin:0 0 8px"><b>${esc(q.t)}</b>${q.img?`<div style="width:150px;margin:4px 0">${q.img}</div>`:''}${q.o&&!q.open?`<br><span style="color:#555">${q.o.map((o,j)=>L[j]+': '+esc(o)).join(' · ')}</span>`:''}<br>${q.word?'Begriff':'Lösung'}: <b>${esc(q.word||ansText(q))}</b>${q.x?` · <i>${esc(q.x)}</i>`:''}</li>`;
  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Moderationskarten</title><style>body{font:14px/1.45 sans-serif;color:#111;max-width:800px;margin:20px auto;padding:0 16px}h2{font:700 20px Georgia,serif;border-bottom:2px solid #111;padding-bottom:3px;margin-top:22px}</style></head><body><h1 style="font:700 28px Georgia,serif">Kneipenquiz: Moderationskarten</h1>${g.rounds.map((r,ri)=>`<h2>Runde ${ri+1}: ${esc(r.name)}</h2><ol>${r.qs.map(qline).join('')}</ol>`).join('')}${g.fin?`<h2>Finale: ${esc(g.fin.name)}</h2><ol>${qline(g.fin.q)}</ol>`:''}</body></html>`}
 function renderSheet(){$('sheetBox').innerHTML=sheetHTML();$('sheetHint').textContent='Datei speichern, öffnen und einmal pro Team drucken.'}
 
@@ -739,7 +744,7 @@ function pushState(){if(!LV.code||!LV.db||!S.game||isMod||TV.live)return;const g
  if(S.screen==='play'){const r=g.rounds[g.r];
   if(g.phase==='intro'&&!g.inFinal)st={scr:'intro',r:g.r,rn:r.name,nr:g.rounds.length};
   else{const q=cur(),typ=q.task?'T':q.open?'O':q.o.length===2?'W':'M',hide=S.cfg.google&&!t.started&&g.phase!=='a';
-   st={scr:'q',r:g.r,q:g.q,fin:!!g.inFinal,rn:g.inFinal?'Finale':r.name,nq:g.inFinal?1:r.qs.length,key:liveKey(),typ,text:q.t,opts:(q.o&&!q.open&&!hide)?q.o:null,open:!!(t.started&&!t.done),dl:t.paused?null:t.end+LV.off,left:t.paused?t.left:null,sol:g.phase==='a'?ansText(q):null}}}
+   st={scr:'q',r:g.r,q:g.q,fin:!!g.inFinal,rn:g.inFinal?'Finale':r.name,nq:g.inFinal?1:r.qs.length,key:liveKey(),typ,text:q.t,img:q.img||null,opts:(q.o&&!q.open&&!hide)?q.o:null,open:!!(t.started&&!t.done),dl:t.paused?null:t.end+LV.off,left:t.paused?t.left:null,sol:g.phase==='a'?ansText(q):null}}}
  else if(S.screen==='round'){const r=g.rounds[g.r];st={scr:'round',r:g.r,rn:r.name,rev:r.qs.slice(0,g.rev).map((q,i)=>({k:pk()+g.r+'_'+i,a:q.word||ansText(q),t:q.t,task:!!q.task,est:q.est!=null}))}}
  else if(S.screen==='board'){const arr=ranking(),all=g.shown>=arr.length;st={scr:'board',end:isEnd(),rank:all?arr.map(a=>({id:g.ids[a.i]||'',n:a.n,s:a.s})):null}}
  else if(S.screen==='bet')st={scr:'bet',key:pk()+'bet',open:true,max:Object.fromEntries(g.ids.map((id,i)=>[id,total(i)]).filter(x=>x[0]))};
@@ -779,7 +784,7 @@ function liveLeft(){const st=LV.st;if(!st)return null;if(st.dl)return Math.max(0
 function renderTeamLive(){const st=LV.st||{scr:'lobby'},el=$('tvLive'),mine=TV.mine||{};const head=`<p class="mute">${esc(TV.name||'Euer Team')} · Raum ${esc(TV.live)}</p>`;let h='';
  if(st.scr==='lobby'||st.scr==='intro')h=`<h2 style="font-size:28px">${st.scr==='intro'?'Runde '+(st.r+1)+': '+esc(st.rn):'Ihr seid drin!'}</h2><p>Schaut nach vorn, gleich geht es los.</p>`;
  else if(st.scr==='q'){const m=mine[st.key],lf=liveLeft();
-  h=`<p class="qnum">${st.fin?'Finale':'Runde '+(st.r+1)+' · Frage '+(st.q+1)+' von '+st.nq}</p><p style="font:700 24px/1.2 'Zilla Slab',Georgia,serif;margin:6px 0 10px">${esc(st.text)}</p><p class="big comic" id="tvClock" style="font-size:44px;color:var(--brass)">${lf==null?'':lf+' s'}</p>`;
+  h=`<p class="qnum">${st.fin?'Finale':'Runde '+(st.r+1)+' · Frage '+(st.q+1)+' von '+st.nq}</p><p style="font:700 24px/1.2 'Zilla Slab',Georgia,serif;margin:6px 0 10px">${esc(st.text)}</p>${st.img?`<div style="max-width:320px;margin:0 0 10px">${st.img.replace('<svg ','<svg style="width:100%;height:auto;display:block;border-radius:6px" ')}</div>`:''}<p class="big comic" id="tvClock" style="font-size:44px;color:var(--brass)">${lf==null?'':lf+' s'}</p>`;
   if(st.typ==='T')h+='<p>Mitmachrunde: Schaut nach vorn zum Quizmaster.</p>';
   else if(st.typ==='O')h+=`<div class="row"><input id="tvIn" value="${esc(m||'')}" placeholder="Eure Antwort" style="flex:1 1 200px" aria-label="Antwort"${st.open?'':' disabled'}><button class="pri" data-act="tvSend"${st.open?'':' disabled'}>Senden</button></div>`;
   else if(!st.opts)h+='<p class="wait">Die Antworten erscheinen, sobald die Uhr läuft.</p>';
