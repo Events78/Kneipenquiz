@@ -639,7 +639,7 @@ function renderPlay(){const g=S.game;if(!g)return;const intro=g.phase==='intro'&
  $('pCtl').innerHTML=`${g.inFinal?'':'<button data-act="prevQ">Zurück</button>'}<button class="${t.paused&&!t.done?'pri':''}" data-act="clock">${t.done?'Uhr neu':t.paused?(t.started?'Weiter':'Uhr starten'):'Pause'}</button><button data-act="plus">+10 s</button><button data-act="showA">${showA?'Lösung verbergen':'Lösung zeigen'}</button><button class="${t.done?'pri':''}" data-act="nextQ">${g.inFinal?'Ergebnis eintragen':last?'Runde auflösen':'Nächste Frage'}</button>`;
  tick();liveLine();pushState()}
 function renderRound(){const g=S.game,r=g.rounds[g.r];$('rTitle').textContent=`Auflösung: ${r.name}`;renderRoundRes();
- $('revList').innerHTML=r.qs.map((q,i)=>{const vis=i<g.rev;return `<div class="ri"><b>${i+1}</b><span>${esc(q.t)}</span><span class="a${vis?'':' hid'}">${vis?esc(ansText(q))+(q.x&&!q.task?` <span class="mute" style="font-weight:500">· ${esc(q.x)}</span>`:''):'Lösung folgt'}${vis&&LV.code?liveStat(g.r+'_'+i,q):''}</span></div>`}).join('');
+ $('revList').innerHTML=r.qs.map((q,i)=>{const vis=i<g.rev;return `<div class="ri"><b>${i+1}</b><span>${esc(q.t)}</span><span class="a${vis?'':' hid'}">${vis?esc(ansText(q))+(q.x&&!q.task?` <span class="mute" style="font-weight:500">· ${esc(q.x)}</span>`:''):'Lösung folgt'}${vis&&LV.code?liveStat(pk()+g.r+'_'+i,q):''}</span></div>`}).join('');
  const max=r.qs.length;$('ptsHint').textContent=`Ein Punkt pro richtiger Antwort, höchstens ${max}.${S.cfg.joker?' Mit Joker zählt die Runde doppelt.':''}${S.cfg.pj?' Den Publikumsjoker darf jedes Team einmal einsetzen: Es darf ein anderes Team um Rat fragen.':''}${r.art==='num'?' Bei Schätzfragen bekommt das Team den Punkt, das am nächsten dran ist.':''}`;
  $('ptsTable').innerHTML=`<tr><th>Team</th><th>Punkte</th>${S.cfg.joker?'<th>Joker</th>':''}${S.cfg.pj?'<th>Publikum</th>':''}<th style="text-align:right">Gesamt</th></tr>`+TN().map((n,i)=>{const p=g.pts[g.r][i],jk=g.joker[i],pj=g.pj[i];
   return `<tr><td>${esc(n)}</td><td><div class="step"><button data-act="pt" data-t="${i}" data-v="-1" aria-label="Punkt weniger">−</button><input data-pt="${i}" type="number" inputmode="numeric" min="0" max="${max}" value="${p}" aria-label="Punkte ${esc(n)}"><button data-act="pt" data-t="${i}" data-v="1" aria-label="Punkt mehr">+</button></div></td>${S.cfg.joker?`<td>${jk===-1||jk===g.r?`<button class="chip" data-act="jk" data-t="${i}" aria-pressed="${jk===g.r}">Joker</button>`:'<span class="mute">benutzt</span>'}</td>`:''}${S.cfg.pj?`<td>${pj===-1||pj===g.r?`<button class="chip" data-act="pj" data-t="${i}" aria-pressed="${pj===g.r}">Genutzt</button>`:'<span class="mute">benutzt</span>'}</td>`:''}<td style="text-align:right;font-weight:700">${total(i)}</td></tr>`}).join('')}
@@ -714,35 +714,38 @@ async function hostCreate(){LV.err='Live-Raum wird eröffnet …';if(S.screen===
 async function hostResume(code){try{await fbInit();LV.code=code;hostListen();LV.last='';render()}catch(e){}}
 function hostListen(){roomRef('teams').on('value',x=>{LV.teams=x.val()||{};if(S.screen==='ready')renderLobby()});
  roomRef('answers').on('value',x=>{LV.ans=x.val()||{};const g=S.game;if(!g)return;
-  if(S.screen==='bet'){const b=LV.ans.bet||{};g.ids.forEach((id,i)=>{if(id&&b[id])g.bets[i]=clamp(parseInt(b[id].v,10)||0,0,Math.max(0,total(i)))});renderBet()}
+  if(S.screen==='bet'){const b=LV.ans[pk()+'bet']||{};g.ids.forEach((id,i)=>{if(id&&b[id])g.bets[i]=clamp(parseInt(b[id].v,10)||0,0,Math.max(0,total(i)))});renderBet()}
   if(S.screen==='play')renderPlay();if(S.screen==='round')renderRound()})}
 function joinUrl(){return location.origin+location.pathname+'?raum='+LV.code}
 let qrDone='';
+function uniqNames(live,paper){const seen=new Map(),out=[];const add=(n,suf)=>{let k=n.toLowerCase();if(seen.has(k)){if(suf&&!seen.has((n+' '+suf).toLowerCase()))n=n+' '+suf;else{let j=2;while(seen.has((n+' '+j).toLowerCase()))j++;n=n+' '+j}k=n.toLowerCase()}seen.set(k,1);out.push(n)};live.forEach(n=>add(n));paper.forEach(n=>add(n,'(Papier)'));return out}
+function dupNames(){const c={};Object.values(LV.teams).forEach(t=>{const k=String(t.name||'Team').trim().toLowerCase();c[k]=(c[k]||0)+1});return Object.keys(c).filter(k=>c[k]>1)}
 function renderLobby(){$('roomCode').textContent=LV.code||'';const u=joinUrl();$('joinLink').textContent=u;const n=Object.keys(LV.teams).length;
- $('liveStatus').textContent=n?`${n} ${n===1?'Team ist':'Teams sind'} im Raum.`:'Noch kein Team im Raum.';
+ const dup=dupNames();$('liveStatus').textContent=(n?`${n} ${n===1?'Team ist':'Teams sind'} im Raum.`:'Noch kein Team im Raum.')+(dup.length?` Achtung: Mehrere Teams heißen gleich (${dup.join(', ')}). Bitte umbenennen lassen, sonst sind sie auf der Leinwand nicht zu unterscheiden. Ich hänge sonst beim Start eine Nummer an.`:'');
  $('joined').innerHTML=Object.values(LV.teams).map(t=>`<span class="chip" style="cursor:default;box-shadow:none">${esc(t.name||'Team')}</span>`).join('');
  if(window.qrcode){if(qrDone!==u){try{const qr=qrcode(0,'M');qr.addData(u);qr.make();$('qr').innerHTML=qr.createSvgTag(6,2);const sv=$('qr').querySelector('svg');if(sv){sv.removeAttribute('width');sv.removeAttribute('height');sv.style.width='100%';sv.style.height='100%'}qrDone=u}catch(err){$('qr').textContent='QR-Code nicht verfügbar. Nutzt den Link.'}}}
  else if(window.QRCode){if(qrDone!==u){$('qr').innerHTML='';new QRCode($('qr'),{text:u,width:200,height:200});qrDone=u}}
  else if(!LV.qrTried){LV.qrTried=true;loadScript('https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js').then(renderLobby).catch(()=>{$('qr').textContent='QR-Code nicht verfügbar. Nutzt den Link.'})}}
-const liveKey=()=>S.game.inFinal?'f':S.game.r+'_'+S.game.q;
+const pk=()=>S.game&&S.game.gid?S.game.gid+'-':'';
+const liveKey=()=>pk()+(S.game.inFinal?'f':S.game.r+'_'+S.game.q);
 function pushState(){if(!LV.code||!LV.db||!S.game||isMod||TV.live)return;const g=S.game,t=T();let st={scr:'lobby'};
  if(S.screen==='play'){const r=g.rounds[g.r];
   if(g.phase==='intro'&&!g.inFinal)st={scr:'intro',r:g.r,rn:r.name,nr:g.rounds.length};
   else{const q=cur(),typ=q.task?'T':q.open?'O':q.o.length===2?'W':'M',hide=S.cfg.google&&!t.started&&g.phase!=='a';
    st={scr:'q',r:g.r,q:g.q,fin:!!g.inFinal,rn:g.inFinal?'Finale':r.name,nq:g.inFinal?1:r.qs.length,key:liveKey(),typ,text:q.t,opts:(q.o&&!q.open&&!hide)?q.o:null,open:!!(t.started&&!t.done),dl:t.paused?null:t.end+LV.off,left:t.paused?t.left:null,sol:g.phase==='a'?ansText(q):null}}}
- else if(S.screen==='round'){const r=g.rounds[g.r];st={scr:'round',r:g.r,rn:r.name,rev:r.qs.slice(0,g.rev).map((q,i)=>({k:g.r+'_'+i,a:q.word||ansText(q),t:q.t,task:!!q.task,est:q.est!=null}))}}
+ else if(S.screen==='round'){const r=g.rounds[g.r];st={scr:'round',r:g.r,rn:r.name,rev:r.qs.slice(0,g.rev).map((q,i)=>({k:pk()+g.r+'_'+i,a:q.word||ansText(q),t:q.t,task:!!q.task,est:q.est!=null}))}}
  else if(S.screen==='board'){const arr=ranking(),all=g.shown>=arr.length;st={scr:'board',end:isEnd(),rank:all?arr.map(a=>({id:g.ids[a.i]||'',n:a.n,s:a.s})):null}}
- else if(S.screen==='bet')st={scr:'bet',key:'bet',open:true,max:Object.fromEntries(g.ids.map((id,i)=>[id,total(i)]).filter(x=>x[0]))};
- else if(S.screen==='final')st={scr:'fres',sol:ansText(g.fin.q)};
+ else if(S.screen==='bet')st={scr:'bet',key:pk()+'bet',open:true,max:Object.fromEntries(g.ids.map((id,i)=>[id,total(i)]).filter(x=>x[0]))};
+ else if(S.screen==='final')st={scr:'fres',sol:ansText(g.fin.q),fk:pk()+'f'};
  const js=JSON.stringify(st);if(js===LV.last)return;LV.last=js;roomRef('state').set(st).catch(()=>{})}
 const norm=v=>String(v??'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/ß/g,'ss').replace(/[^a-z0-9]/g,'');
 const numv=v=>parseFloat(String(v??'').replace(/\s/g,'').replace(/\.(?=\d{3})/g,'').replace(',','.'));
 function ok(q,v){if(v==null||v===''||q.task)return false;if(!q.open)return v===L[q.a];const a=String(q.a);if(/^-?\d+(\.\d+)?$/.test(a))return numv(v)===Number(a);return norm(v)===norm(a)}
 function scoreRound(ri){const g=S.game,r=g.rounds[ri];
- g.ids.forEach((id,i)=>{if(!id)return;let p=0;r.qs.forEach((q,qi)=>{const A=LV.ans[ri+'_'+qi]||{};
+ g.ids.forEach((id,i)=>{if(!id)return;let p=0;r.qs.forEach((q,qi)=>{const A=LV.ans[pk()+ri+'_'+qi]||{};
   if(q.est!=null){const ds=g.ids.map(x=>x&&A[x]?Math.abs(numv(A[x].v)-q.est):Infinity).map(d=>isNaN(d)?Infinity:d);const best=Math.min(...ds);if(best<Infinity&&ds[i]===best)p++}
   else if(ok(q,A[id]&&A[id].v))p++});g.pts[ri][i]=p})}
-function scoreFinal(){const g=S.game,A=LV.ans.f||{};g.ids.forEach((id,i)=>{if(id)g.fres[i]=ok(g.fin.q,A[id]&&A[id].v)})}
+function scoreFinal(){const g=S.game,A=LV.ans[pk()+'f']||{};g.ids.forEach((id,i)=>{if(id)g.fres[i]=ok(g.fin.q,A[id]&&A[id].v)})}
 function liveStat(key,q){const A=LV.ans[key]||{},ids=S.game.ids.filter(Boolean);if(!ids.length||q.task)return '';const n=ids.filter(id=>A[id]).length;
  if(q.est!=null)return ` <span class="mute" style="font-weight:500">· ${n} Schätzungen</span>`;const k=ids.filter(id=>A[id]&&ok(q,A[id].v)).length;return ` <span class="mute" style="font-weight:500">· ${k} von ${ids.length} Teams richtig</span>`}
 function liveLine(){const el=$('pLive');const g=S.game;if(!LV.code||!g||g.phase==='intro'&&!g.inFinal){el.textContent='';return}const ids=g.ids.filter(Boolean);if(!ids.length){el.textContent='';return}const A=LV.ans[liveKey()]||{};const n=ids.filter(id=>A[id]).length;el.textContent=`${n} von ${ids.length} Handy-Teams haben geantwortet.`}
@@ -777,8 +780,8 @@ function renderTeamLive(){const st=LV.st||{scr:'lobby'},el=$('tvLive'),mine=TV.m
   h+=`<p class="hint" style="margin-top:10px">${m?'Eure Antwort: '+esc(m)+(st.open?'. Ändern geht, bis die Zeit um ist.':''):st.open?'Noch keine Antwort abgegeben.':'Warte auf den Start der Uhr.'}</p>${st.sol?`<p class="ans">Lösung: ${esc(st.sol)}</p>`:''}`}
  else if(st.scr==='round')h=`<h2 style="font-size:26px">Auflösung: ${esc(st.rn)}</h2>`+(st.rev||[]).map((x,i)=>{const m=mine[x.k];const hit=m&&!x.task&&!x.est&&(norm(m)===norm(x.a)||x.a.startsWith(m+','));return `<div class="tq"><span class="n">${i+1}</span><span>${esc(x.a)}${x.task||x.est?'':` <span class="mute">· eure: ${esc(m||'–')}</span> ${m?(hit?'✓':'✗'):''}`}</span></div>`}).join('')+'<p class="hint" style="margin-top:8px">Weitere Lösungen folgen auf der Leinwand.</p>';
  else if(st.scr==='board'){if(st.rank){const n=st.rank.length;let place=0,prev=null,me=null;st.rank.forEach((a,i)=>{if(a.s!==prev){place=i+1;prev=a.s}if(a.id===LV.uid)me={p:place,s:a.s}});h=`<h2 style="font-size:28px">${st.end?'Endstand':'Zwischenstand'}</h2>${me?`<p class="big comic" style="font-size:54px;color:var(--brass)">Platz ${me.p} von ${n}</p><p style="font-size:20px">${me.s} Punkte</p>`:''}`}else h='<h2 style="font-size:28px">Gleich kommt die Rangliste</h2><p>Schaut nach vorn.</p>'}
- else if(st.scr==='bet'){const mx=(st.max||{})[LV.uid]??0;const m=mine.bet;h=`<h2 style="font-size:28px">Finale: euer Einsatz</h2><p>Ihr habt ${mx} Punkte. Wie viele setzt ihr?</p><div class="row"><input id="tvIn" type="number" inputmode="numeric" min="0" max="${mx}" value="${esc(m??'')}" style="width:120px"><button class="pri" data-act="tvBet">Einsatz senden</button></div>${m!=null?`<p class="hint">Gesendet: ${esc(m)}</p>`:''}`}
- else if(st.scr==='fres')h=`<h2 style="font-size:28px">Finale</h2><p class="ans">Lösung: ${esc(st.sol)}</p><p>Eure Antwort: ${esc(mine.f||'–')}</p>`;
+ else if(st.scr==='bet'){const mx=(st.max||{})[LV.uid]??0;const m=mine[st.key];h=`<h2 style="font-size:28px">Finale: euer Einsatz</h2><p>Ihr habt ${mx} Punkte. Wie viele setzt ihr?</p><div class="row"><input id="tvIn" type="number" inputmode="numeric" min="0" max="${mx}" value="${esc(m??'')}" style="width:120px"><button class="pri" data-act="tvBet">Einsatz senden</button></div>${m!=null?`<p class="hint">Gesendet: ${esc(m)}</p>`:''}`}
+ else if(st.scr==='fres')h=`<h2 style="font-size:28px">Finale</h2><p class="ans">Lösung: ${esc(st.sol)}</p><p>Eure Antwort: ${esc(mine[st.fk||'f']||'–')}</p>`;
  el.innerHTML=head+h+'<div class="row" style="margin-top:14px"><button class="ghost" data-act="tvLeave">Raum verlassen</button></div>'}
 
 /* Kalle */
@@ -831,7 +834,7 @@ function act(a,b={dataset:{}},e){const v=b.dataset.v,c=S.cfg,g=S.game;
   case 'sheet':S.screen='sheet';break;
   case 'download':saveFile('Kneipenquiz-Ankreuzbogen.html','<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Ankreuzbogen</title><style>@page{margin:14mm}body{margin:0}</style></head><body>'+sheetHTML()+'</body></html>');return;
   case 'cards':saveFile('Kneipenquiz-Moderationskarten.html',cardsHTML());return;
-  case 'startQuiz':if(LV.code&&!g.ids.some(Boolean)){const lt=Object.entries(LV.teams).map(([id,t])=>({id,n:String(t.name||'Team').slice(0,30)}));if(lt.length){const paper=c.mode==='beides'?c.teams.slice():[];setTeams(lt.map(x=>x.n).concat(paper),lt.map(x=>x.id).concat(paper.map(()=>null)))}}g.r=0;g.q=0;g.phase='intro';g.inFinal=false;S.screen='play';T().paused=true;T().started=false;render();if(live()){const my=++tok;say(line('hallo',{t:TN().length,r:g.rounds.length===1?'eine Runde':g.rounds.length+' Runden'})).then(()=>{if(my!==tok)return;if(auto())autoIntro();else say(line('intro',{n:g.rounds[0].name.replace(/[?!.]+$/,''),i:1}))})}return;
+  case 'startQuiz':if(LV.code){g.gid=Math.random().toString(36).slice(2,7);if(!g.ids.some(Boolean)){const lt=Object.entries(LV.teams).map(([id,t])=>({id,n:String(t.name||'Team').trim().slice(0,30)||'Team'}));if(lt.length){const paper=c.mode==='beides'?c.teams.slice():[];const nm=uniqNames(lt.map(x=>x.n),paper);setTeams(nm,lt.map(x=>x.id).concat(paper.map(()=>null)))}}}g.r=0;g.q=0;g.phase='intro';g.inFinal=false;S.screen='play';T().paused=true;T().started=false;render();if(live()){const my=++tok;say(line('hallo',{t:TN().length,r:g.rounds.length===1?'eine Runde':g.rounds.length+' Runden'})).then(()=>{if(my!==tok)return;if(auto())autoIntro();else say(line('intro',{n:g.rounds[0].name.replace(/[?!.]+$/,''),i:1}))})}return;
   case 'introGo':g.phase='q';S.screen='play';resetClock(c.auto&&!live());render();if(live())autoQuestion();return;
   case 'clock':{const t=T();if(t.done)resetClock(true);else if(t.paused){startClock();return}else{t.left=leftNow();t.paused=true}break}
   case 'plus':{const t=T();t.done=false;if(t.paused)t.left+=10;else t.end+=10000;t.dur=Math.max(t.dur,leftNow());break}
@@ -854,13 +857,13 @@ function act(a,b={dataset:{}},e){const v=b.dataset.v,c=S.cfg,g=S.game;
    if(g.r>=g.rounds.length-1){g.phase='bet';S.screen='bet';break}
    g.r++;g.q=0;g.phase='intro';S.screen='play';T().paused=true;T().started=false;render();if(auto())autoIntro();else if(live())say(line('intro',{n:g.rounds[g.r].name.replace(/[?!.]+$/,''),i:g.r+1}));return;
   case 'bet':{const i=+b.dataset.t;g.bets[i]=clamp(g.bets[i]+ +v,0,Math.max(0,total(i)));break}
-  case 'startFinal':if(LV.code){const bb=LV.ans.bet||{};g.ids.forEach((id,i)=>{if(id&&bb[id])g.bets[i]=clamp(parseInt(bb[id].v,10)||0,0,Math.max(0,total(i)))})}g.inFinal=true;g.phase='q';S.screen='play';resetClock(c.auto&&!live());render();if(live())autoQuestion();return;
+  case 'startFinal':if(LV.code){const bb=LV.ans[pk()+'bet']||{};g.ids.forEach((id,i)=>{if(id&&bb[id])g.bets[i]=clamp(parseInt(bb[id].v,10)||0,0,Math.max(0,total(i)))})}g.inFinal=true;g.phase='q';S.screen='play';resetClock(c.auto&&!live());render();if(live())autoQuestion();return;
   case 'fres':{const i=+b.dataset.t;g.fres[i]=v==='1';break}
   case 'applyFinal':g.done=true;g.phase='board';g.shown=0;S.screen='board';render();if(auto())autoBoard();else if(live())say('Und jetzt der Endstand.');return;
   case 'kalle':c.modPause=!c.modPause;if(c.modPause){tok++;hush()}render();if(!c.modPause)resumeAuto();return;
   case 'menuEnd':if(b.dataset.arm){tok++;hush();g.done=true;g.phase='board';g.shown=TN().length;S.screen='board';break}b.dataset.arm='1';b.textContent='Wirklich beenden?';return;
   case 'fs':try{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})}catch(err){}return;
-  case 'tvGo':{const code=$('tvCode').value.trim().toUpperCase();if(/^[A-Z0-9]{5}$/.test(code)){if(!window.FIREBASE_CONFIG){$('tvErr').textContent='Live-Räume gehen nur auf der GitHub-Seite des Quiz.';return}teamJoin(code,$('tvName').value.trim());return}const rs=parseCode($('tvCode').value);if(!rs){$('tvErr').textContent='Der Code passt nicht. Er sieht etwa so aus: 8:MMWO-OOOO';return}TV={name:$('tvName').value.trim(),code:$('tvCode').value.trim(),rounds:rs,ans:{},r:0};saveTV();break}
+  case 'tvGo':{const code=$('tvCode').value.trim().toUpperCase();if(/^[A-Z0-9]{5}$/.test(code)){if(!window.FIREBASE_CONFIG){$('tvErr').textContent='Live-Räume gehen nur auf der GitHub-Seite des Quiz.';return}{const nm=$('tvName').value.trim();if(!nm){$('tvErr').textContent='Bitte gebt euch zuerst einen Teamnamen.';return}teamJoin(code,nm)}return}const rs=parseCode($('tvCode').value);if(!rs){$('tvErr').textContent='Der Code passt nicht. Er sieht etwa so aus: 8:MMWO-OOOO';return}TV={name:$('tvName').value.trim(),code:$('tvCode').value.trim(),rounds:rs,ans:{},r:0};saveTV();break}
   case 'tvR':TV.r=+v;saveTV();break;
   case 'tvSend':teamSend(($('tvIn')||{}).value?.trim()||'');return;
   case 'tvBet':{const v=parseInt(($('tvIn')||{}).value,10);if(isNaN(v))return;const mx=((LV.st||{}).max||{})[LV.uid]??0;teamSend(String(clamp(v,0,mx)));return}
