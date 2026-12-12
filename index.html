@@ -406,7 +406,12 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 .ab{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .ab.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .ab button{min-height:48px;font-size:18px}
+.ab button{background:var(--panel2);color:var(--ink);border:2px solid #0b1a13;border-left-width:12px;position:relative}
+.ab button.c0{border-left-color:#b63a2a}.ab button.c1{border-left-color:#2f6fc2}.ab button.c2{border-left-color:#d8a62a}.ab button.c3{border-left-color:#2f8a58}
+.ab button[aria-pressed=true]{color:#fff;box-shadow:0 0 0 3px #fff,0 3px 0 #0b1a13;padding-right:36px}
 .ab button[aria-pressed=true].c0{background:#b63a2a}.ab button[aria-pressed=true].c1{background:#2f6fc2}.ab button[aria-pressed=true].c2{background:#b98a1f}.ab button[aria-pressed=true].c3{background:#2f8a58}
+.ab button[aria-pressed=true]::after{content:"✓";position:absolute;right:12px;top:50%;transform:translateY(-50%);font-weight:800}
+.ab button:focus:not(:focus-visible){outline:none}
 .card{white-space:pre-line;font-family:'Zilla Slab',Georgia,serif;font-size:clamp(20px,6vw,30px);line-height:1.4;background:var(--ink);color:#111;border-radius:16px;padding:18px;word-break:break-word}
 </style>
 <section id="sTeam" class="wrap tv hide">
@@ -543,7 +548,9 @@ function evCode(){return S.game.rounds.map(r=>r.qs.map(q=>q.open?'O':q.o.length=
 
 /* Ton und Stimme */
 let ac=null;
-function tone(f,d,v,force){if(!S.cfg.sound&&!force)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
+function audioUnlock(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();if(!ac._u){const b=ac.createBuffer(1,1,22050),src=ac.createBufferSource();src.buffer=b;src.connect(ac.destination);src.start(0);ac._u=1}}catch(e){}}
+['pointerdown','touchend','keydown','click'].forEach(ev=>document.addEventListener(ev,audioUnlock,{capture:true,passive:true}));
+function tone(f,d,v,force){if(!S.cfg.sound&&!force)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.setValueAtTime(v,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+d);o.connect(g).connect(ac.destination);o.start();o.stop(ac.currentTime+d)}catch(e){}}
 const gong=force=>{tone(330,2,.5,force);setTimeout(()=>tone(440,1.8,.4,force),160)};
 let tts=null;
 (async()=>{try{tts=await window.claude?.use?.('tts')}catch(e){tts=null}if(S.screen==='setup')renderSetup()})();
