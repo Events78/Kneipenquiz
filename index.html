@@ -219,7 +219,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
   <div class="panel field">
     <h2>Zum Ausdrucken</h2>
     <p class="hint">Der Ankreuzbogen passt genau zu diesem Abend, einer pro Team. Die Moderationskarten enthalten alle Fragen mit Lösungen und Erklärungen, nur für dich.</p>
-    <div class="row"><button data-act="sheet">Ankreuzbogen</button><button data-act="cards">Moderationskarten</button></div>
+    <div class="row"><button data-act="sheet">Ankreuzbogen ansehen und drucken</button><button data-act="cards">Moderationskarten drucken</button></div>
   </div>
   <div class="panel field">
     <h2>Moderatorfenster</h2>
@@ -395,7 +395,7 @@ input,textarea{min-height:44px;border-radius:10px;border:1px solid var(--line);b
 
 <style>.sheetwrap{background:#fff;color:#111;padding:32px;border-radius:8px;max-width:840px;margin:16px auto}</style>
 <section id="sSheet" class="wrap hide">
-  <div class="row panel"><button data-act="ready">Zurück</button><button class="pri" data-act="download">Als Datei speichern</button><span class="hint" id="sheetHint"></span></div>
+  <div class="row panel"><button data-act="ready">Zurück</button><button class="pri" data-act="download" id="btnSheetDl">Als Datei speichern</button><span class="hint" id="sheetHint"></span></div>
   <div class="sheetwrap" id="sheetBox"></div>
 </section>
 
@@ -674,7 +674,7 @@ function sheetHTML(){const g=S.game;const box='<span style="display:inline-block
  return `<div style="font:14px sans-serif;color:#111"><div style="display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:14px"><div style="font:700 26px Georgia,serif">Kneipenquiz</div><div style="flex:1;max-width:340px">Team: <span style="display:inline-block;width:80%;border-bottom:1px solid #111">&nbsp;</span></div></div>${blocks}<div style="font:700 16px sans-serif;text-align:right;margin-top:8px">Gesamt: ______</div></div>`}
 function cardsHTML(){const g=S.game;const qline=q=>`<li style="margin:0 0 8px"><b>${esc(q.t)}</b>${q.img?`<div style="width:150px;margin:4px 0">${q.img}</div>`:''}${q.o&&!q.open?`<br><span style="color:#555">${q.o.map((o,j)=>L[j]+': '+esc(o)).join(' · ')}</span>`:''}<br>${q.word?'Begriff':'Lösung'}: <b>${esc(q.word||ansText(q))}</b>${q.x?` · <i>${esc(q.x)}</i>`:''}</li>`;
  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><title>Moderationskarten</title><style>body{font:14px/1.45 sans-serif;color:#111;max-width:800px;margin:20px auto;padding:0 16px}h2{font:700 20px Georgia,serif;border-bottom:2px solid #111;padding-bottom:3px;margin-top:22px}</style></head><body><h1 style="font:700 28px Georgia,serif">Kneipenquiz: Moderationskarten</h1>${g.rounds.map((r,ri)=>`<h2>Runde ${ri+1}: ${esc(r.name)}</h2><ol>${r.qs.map(qline).join('')}</ol>`).join('')}${g.fin?`<h2>Finale: ${esc(g.fin.name)}</h2><ol>${qline(g.fin.q)}</ol>`:''}</body></html>`}
-function renderSheet(){$('sheetBox').innerHTML=sheetHTML();$('sheetHint').textContent='Datei speichern, öffnen und einmal pro Team drucken.'}
+function renderSheet(){$('sheetBox').innerHTML=sheetHTML();$('sheetHint').textContent=downloads?'Datei speichern, öffnen und einmal pro Team drucken.':'Der Bogen öffnet sich in einem neuen Fenster. Dort einmal pro Team drucken oder als PDF speichern.';$('btnSheetDl').textContent=downloads?'Als Datei speichern':'Drucken oder als PDF'}
 
 /* Team-Handy */
 let TV={name:'',code:'',rounds:[],ans:{},r:0,live:null,mine:{},join:''};try{const raw=localStorage.getItem(TKEY);if(raw)TV=Object.assign(TV,JSON.parse(raw))}catch(e){}
@@ -708,7 +708,12 @@ async function makeAI(){const topic=$('inTopic').value.trim();if(!topic){$('inTo
  try{const res=await sample.json(prompt,{modelTier:'default'});const fr=(res&&res.fragen||[]).filter(f=>f&&f.frage&&f.richtig&&Array.isArray(f.falsch)&&f.falsch.length>=3).map(f=>[String(f.frage),String(f.richtig)].concat(f.falsch.slice(0,3).map(String)));
   if(fr.length<3)throw new Error('leer');const id='ai-'+Date.now();S.cfg.ai.push({id,name:String(res.name||topic).slice(0,40),art:'ai',desc:'Claude-Runde: '+topic,fragen:fr});S.cfg.rounds.push(id);$('inTopic').value='';$('aiStatus').textContent=`Fertig: ${fr.length} Fragen. Die Runde ist ausgewählt.`;render()}
  catch(e){$('aiStatus').textContent=e&&e.code==='rate_limited'?'Gerade zu viele Anfragen. Bitte gleich nochmal.':e&&e.code==='not_granted'?'Claude-Runden wurden nicht freigegeben.':'Das hat nicht geklappt. Versuch ein anderes Thema.'}}
-async function saveFile(name,html){if(downloads){try{await downloads.save({filename:name,data:html});toast('Gespeichert. Datei öffnen und drucken.')}catch(e){toast('Speichern abgebrochen.')}}else toast('Speichern ist hier nicht möglich.')}
+function blobDl(name,html){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast('Datei gespeichert. Öffnen und drucken.')}catch(e){toast('Speichern ging nicht.')}}
+function printWin(name,html){const bar='<div class="kq-bar" style="position:fixed;bottom:12px;right:12px;display:flex;gap:8px;font:15px sans-serif;z-index:9"><button onclick="window.print()" style="padding:10px 16px;font:inherit;font-weight:700;cursor:pointer">Drucken oder als PDF speichern</button></div><style>@media print{.kq-bar{display:none!important}}</style>';
+ let w=null;try{w=window.open('','_blank')}catch(e){w=null}
+ if(!w){blobDl(name,html);return}
+ w.document.open();w.document.write(html.replace(/<body([^>]*)>/,'<body$1>'+bar));w.document.close();try{w.document.title=name.replace(/\.html$/,'')}catch(e){}setTimeout(()=>{try{w.focus();w.print()}catch(e){}},500)}
+async function saveFile(name,html){if(downloads){try{await downloads.save({filename:name,data:html});toast('Gespeichert. Datei öffnen und drucken.')}catch(e){toast('Speichern abgebrochen.')}}else printWin(name,html)}
 
 /* Live-Modus mit Firebase */
 const LV={code:null,db:null,uid:null,teams:{},ans:{},last:'',off:0,st:null,qrTried:false,err:''};
